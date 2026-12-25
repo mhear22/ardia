@@ -455,7 +455,8 @@ fn docked_layout(input: LayoutInput, morph: FloatMorph) -> ChromeLayout {
             page_full_screen: false,
             window_frame,
             strip,
-            lights: strip_spot.filter(|_| !input.full_screen),
+            lights: strip_spot
+                .filter(|_| !input.full_screen || traffic_lights::stay_in_full_screen()),
             controls: strip_spot,
             caption_corner: wants_corner(
                 if strip.is_some() {
@@ -941,9 +942,17 @@ mod tests {
         );
         let mut strip = input(EffectiveLayout::TopStrip, 9.0);
         strip.full_screen = true;
-        let strip = chrome_layout(strip);
-        assert_eq!(strip.lights, None);
-        assert_eq!(strip.controls, Some(lights::TOP_STRIP_CENTER));
+        let mut strip = chrome_layout(strip);
+        assert_eq!(
+            strip.lights,
+            Some(lights::TOP_STRIP_CENTER),
+            "top tabs keep the traffic lights in full screen"
+        );
+        assert_eq!(strip.controls, strip.lights);
+        assert!(strip.keeps_lights_in_full_screen());
+        assert!(!full.keeps_lights_in_full_screen());
+        strip.page_full_screen = true;
+        assert!(!strip.keeps_lights_in_full_screen());
     }
 
     #[test]

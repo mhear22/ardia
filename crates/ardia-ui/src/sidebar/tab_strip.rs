@@ -4273,7 +4273,7 @@ pub fn strip_tabs_left(
         strip_left(frame.with_full_screen(true), false)
     } else {
         strip_left(
-            frame,
+            insets::strip_frame_beside_lights(platform, frame, peeking),
             crate::window::caption_buttons::menu_shown(
                 platform,
                 crate::window::caption_buttons::Spot::Strip,
@@ -4798,9 +4798,11 @@ mod tests {
                             let clear_of_card = first_tab_clear_of_card(&layout, rect);
                             if platform == Platform::Mac {
                                 assert!(shown.is_empty(), "{case}");
+                                let keeps_lights = layout.strip.is_some() || !full_screen;
                                 assert_eq!(
                                     left,
-                                    strip_left(frame, false).max(clear_of_card),
+                                    strip_left(WindowFrame::own(!keeps_lights), false)
+                                        .max(clear_of_card),
                                     "{case}: the native traffic lights keep their room"
                                 );
                                 checked += 1;

@@ -85,6 +85,7 @@ mod macos {
         static PAGE_GESTURES: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
         static SHEET_END_HOOK: RefCell<Option<Box<dyn FnMut()>>> = const { RefCell::new(None) };
         static TEST_FULLSCREEN: Cell<bool> = const { Cell::new(false) };
+        static TEST_TITLE_BAR_WINDOW: Cell<*mut AnyObject> = const { Cell::new(ptr::null_mut()) };
     }
 
     type Check = (&'static str, fn());
@@ -138,6 +139,7 @@ mod macos {
         a_native_fullscreen_window_uses_an_opaque_backdrop,
         a_native_fullscreen_window_keeps_behind_window_effects_opaque,
         a_hosted_window_updates_its_backdrop_on_fullscreen_notifications,
+        traffic_lights_stay_in_the_window_through_full_screen,
         a_full_screen_page_moved_to_another_window_moves_its_placeholder_registration,
         hosted_window_can_be_replaced_at_once,
         hosted_window_will_close_stops_display_link_immediately,
@@ -275,6 +277,7 @@ mod macos {
             a_native_fullscreen_window_uses_an_opaque_backdrop();
             a_native_fullscreen_window_keeps_behind_window_effects_opaque();
             a_hosted_window_updates_its_backdrop_on_fullscreen_notifications();
+            traffic_lights_stay_in_the_window_through_full_screen();
             return;
         }
         if let Some(films) = std::env::args()
@@ -5180,6 +5183,193 @@ mod macos {
         drop(window);
         drain_window_teardown(platform.as_ref());
         println!("attached_macos: native full-screen visual-effect check passed");
+    }
+
+    extern "C" fn fullscreen_lights_test_style_mask(this: &AnyObject, _: Sel) -> usize {
+        let superclass = AnyClass::get(c"GPUITestFullscreenLightsWindow")
+            .and_then(AnyClass::superclass)
+            .unwrap();
+        let mask: usize = unsafe { msg_send![super(this, superclass), styleMask] };
+        mask | (usize::from(TEST_FULLSCREEN.get()) << 14)
+    }
+
+    extern "C" fn fullscreen_lights_test_button(
+        this: &AnyObject,
+        _: Sel,
+        kind: usize,
+    ) -> *mut AnyObject {
+        let title_bar_window = TEST_TITLE_BAR_WINDOW.get();
+        if !title_bar_window.is_null() {
+            return unsafe { msg_send![title_bar_window, standardWindowButton: kind] };
+        }
+        let superclass = AnyClass::get(c"GPUITestFullscreenLightsWindow")
+            .and_then(AnyClass::superclass)
+            .unwrap();
+        unsafe { msg_send![super(this, superclass), standardWindowButton: kind] }
+    }
+
+    fn traffic_lights_stay_in_the_window_through_full_screen() {
+        let platform = MacPlatform::new_attached();
+        let handle = WindowHandle::<Blank>::new(WindowId::from(98)).into();
+        let mut params = window_params(None);
+        params.titlebar = Some(gpui::TitlebarOptions {
+            appears_transparent: true,
+            traffic_light_position: Some(point(px(14.), px(13.))),
+            ..Default::default()
+        });
+        let window = platform.open_window(handle, params).unwrap();
+        let ns_window = gpui_ns_window(&*window);
+        unsafe {
+            let mut subclass =
+                ClassBuilder::new(c"GPUITestFullscreenLightsWindow", (*ns_window).class()).unwrap();
+            subclass.add_method(
+                sel!(styleMask),
+                fullscreen_lights_test_style_mask as extern "C" fn(_, Sel) -> usize,
+            );
+            subclass.add_method(
+                sel!(standardWindowButton:),
+                fullscreen_lights_test_button as extern "C" fn(_, Sel, usize) -> *mut AnyObject,
+            );
+            AnyObject::set_class(&*ns_window, subclass.register());
+        }
+        let notify = |selector: Sel| unsafe {
+            let _: *mut AnyObject = msg_send![ns_window, performSelector: selector, withObject: ptr::null_mut::<AnyObject>()];
+        };
+        let frame_view: *mut AnyObject = unsafe {
+            let content: *mut AnyObject = msg_send![ns_window, contentView];
+            msg_send![content, superview]
+        };
+        let title_bar_hidden = || -> bool {
+            unsafe {
+                let close: *mut AnyObject = msg_send![ns_window, standardWindowButton: 0usize];
+                let row: *mut AnyObject = msg_send![close, superview];
+                let title_bar: *mut AnyObject = msg_send![row, superview];
+                let hidden: Bool = msg_send![title_bar, isHidden];
+                hidden.as_bool()
+            }
+        };
+        let lights = || {
+            subviews(frame_view)
+                .into_iter()
+                .find(|view| class_name(*view) == "GPUIFullscreenLightsView")
+        };
+        let top_left = |view: *mut AnyObject| -> (f64, f64) {
+            unsafe {
+                let frame: Rect = msg_send![view, frame];
+                let bounds: Rect = msg_send![frame_view, bounds];
+                let flipped: Bool = msg_send![frame_view, isFlipped];
+                let top = if flipped.as_bool() {
+                    frame.y
+                } else {
+                    bounds.height - frame.y - frame.height
+                };
+                (frame.x, top)
+            }
+        };
+        let enter = || {
+            notify(sel!(windowWillEnterFullScreen:));
+            TEST_FULLSCREEN.set(true);
+            notify(sel!(windowDidEnterFullScreen:));
+        };
+        let exit = || {
+            notify(sel!(windowWillExitFullScreen:));
+            TEST_FULLSCREEN.set(false);
+            notify(sel!(windowDidExitFullScreen:));
+        };
+
+        enter();
+        assert!(
+            lights().is_none() && !title_bar_hidden(),
+            "a window that didn't ask keeps the system title bar in full screen"
+        );
+        exit();
+
+        window.set_integrates_fullscreen_traffic_lights(true);
+        assert!(lights().is_none() && !title_bar_hidden());
+        notify(sel!(windowWillEnterFullScreen:));
+        let entering = lights().expect("the buttons are there as the animation starts");
+        assert_eq!(top_left(entering), (14., 13.));
+        assert!(title_bar_hidden());
+
+        TEST_FULLSCREEN.set(true);
+        let reveal = host_window(class!(NSPanel));
+        TEST_TITLE_BAR_WINDOW.set(Retained::as_ptr(&reveal).cast_mut());
+        assert!(!title_bar_hidden());
+        notify(sel!(windowDidEnterFullScreen:));
+        assert!(title_bar_hidden());
+        let revealed = || -> (f64, bool) {
+            unsafe {
+                let alpha: f64 = msg_send![&*reveal, alphaValue];
+                let passes: Bool = msg_send![&*reveal, ignoresMouseEvents];
+                (alpha, passes.as_bool())
+            }
+        };
+        assert_eq!(
+            revealed(),
+            (0., true),
+            "macOS's own title bar window neither shows nor takes clicks"
+        );
+        let shown = lights().expect("full screen keeps the buttons");
+        assert!(ptr::eq(shown, entering), "the same buttons all the way");
+        let buttons = subviews(shown);
+        let button = |index: usize| -> (Sel, bool, bool) {
+            unsafe {
+                let action: Sel = msg_send![buttons[index], action];
+                let target: *mut AnyObject = msg_send![buttons[index], target];
+                let enabled: Bool = msg_send![buttons[index], isEnabled];
+                (action, ptr::eq(target, ns_window), enabled.as_bool())
+            }
+        };
+        assert_eq!(buttons.len(), 3);
+        assert_eq!(button(0), (sel!(performClose:), true, true));
+        assert_eq!(button(1), (sel!(performMiniaturize:), true, false));
+        assert_eq!(button(2), (sel!(toggleFullScreen:), true, true));
+        for index in 1..3 {
+            let (before, after): (Rect, Rect) = unsafe {
+                (
+                    msg_send![buttons[index - 1], frame],
+                    msg_send![buttons[index], frame],
+                )
+            };
+            assert!(after.x >= before.x + before.width, "the buttons overlap");
+        }
+
+        window.set_traffic_light_origin(point(px(20.), px(15.)));
+        run_main_queue(0.05);
+        assert_eq!(top_left(shown), (20., 15.));
+        window.set_traffic_light_alpha(0.5);
+        let alpha: f64 = unsafe { msg_send![shown, alphaValue] };
+        assert_eq!(alpha, 0.5);
+        window.set_traffic_light_alpha(1.);
+
+        window.set_integrates_fullscreen_traffic_lights(false);
+        assert!(lights().is_none() && !title_bar_hidden());
+        assert_eq!(revealed(), (1., false), "the system title bar works again");
+        window.set_integrates_fullscreen_traffic_lights(true);
+        assert!(lights().is_some() && title_bar_hidden());
+        window.set_traffic_light_origin(point(px(-200.), px(15.)));
+        run_main_queue(0.05);
+        assert!(
+            lights().is_none() && !title_bar_hidden(),
+            "tucked buttons bring the system title bar back"
+        );
+        window.set_traffic_light_origin(point(px(20.), px(15.)));
+        run_main_queue(0.05);
+
+        notify(sel!(windowWillExitFullScreen:));
+        assert!(lights().is_some(), "the buttons ride along on the way out");
+        TEST_TITLE_BAR_WINDOW.set(ptr::null_mut());
+        TEST_FULLSCREEN.set(false);
+        notify(sel!(windowDidExitFullScreen:));
+        assert!(lights().is_none() && !title_bar_hidden());
+        assert_eq!(revealed(), (1., false));
+        run_main_queue(0.05);
+        let close = close_button_frame(unsafe { &*ns_window });
+        assert_eq!((close.x, close.y), (20., 15.));
+        unsafe {
+            let _: () = msg_send![&*reveal, close];
+        }
+        println!("attached_macos: full-screen traffic lights check passed");
     }
 
     fn a_native_fullscreen_window_uses_an_opaque_backdrop() {

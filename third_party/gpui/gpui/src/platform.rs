@@ -1657,6 +1657,9 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// while the application is inactive, if it was the key or main window.
     fn set_keeps_key_appearance(&self, _keeps: bool) {}
     fn set_traffic_light_origin(&self, _origin: Point<Pixels>) {}
+    /// Keeps the traffic lights where the app placed them in full screen, in place of the
+    /// title bar macOS slides down over the window. Only macOS honors this.
+    fn set_integrates_fullscreen_traffic_lights(&self, _integrates: bool) {}
     #[allow(missing_docs)]
     fn set_traffic_light_alpha(&self, _alpha: f32) {}
     fn set_native_view_corner_radius(&self, _id: crate::NativeViewId, _radii: Corners<Pixels>) {}

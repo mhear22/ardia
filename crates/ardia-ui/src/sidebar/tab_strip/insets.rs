@@ -17,6 +17,15 @@ pub fn strip_keeps_light_slot(platform: Platform, frame: WindowFrame, peeking: b
         || (!peeking && !crate::window::caption_buttons::strip_slot_empty(platform, frame))
 }
 
+pub fn strip_frame_beside_lights(
+    platform: Platform,
+    frame: WindowFrame,
+    peeking: bool,
+) -> WindowFrame {
+    let lights_stay = platform == Platform::Mac && !peeking;
+    frame.with_full_screen(frame.full_screen && !lights_stay)
+}
+
 pub fn strip_left(frame: WindowFrame, menu: bool) -> f32 {
     if !frame.full_screen {
         strip_lights_width() + LIGHTS_GAP

@@ -5601,6 +5601,13 @@ impl Window {
         self.platform_window.set_traffic_light_origin(origin);
     }
 
+    /// Keeps the traffic lights where the app placed them in full screen, in place of the
+    /// title bar macOS slides down over the window. Only macOS honors this.
+    pub fn set_integrates_fullscreen_traffic_lights(&self, integrates: bool) {
+        self.platform_window
+            .set_integrates_fullscreen_traffic_lights(integrates);
+    }
+
     #[allow(missing_docs)]
     pub fn set_traffic_light_alpha(&self, alpha: f32) {
         self.platform_window.set_traffic_light_alpha(alpha);

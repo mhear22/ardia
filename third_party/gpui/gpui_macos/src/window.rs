@@ -98,6 +98,7 @@ mod debug_stall;
 mod first_frame_liveness;
 #[cfg(test)]
 mod frame_liveness;
+mod fullscreen_lights;
 pub mod glass_controls;
 mod liquid_glass;
 pub(crate) mod native_views;
@@ -852,6 +853,8 @@ pub(crate) struct MacWindowState {
     material_change_presents: u64,
     traffic_light_requests: traffic_lights::TrafficLightRequests,
     traffic_light_watch: Option<traffic_lights::TrafficLightWatch>,
+    integrates_fullscreen_lights: bool,
+    fullscreen_lights: Option<fullscreen_lights::FullscreenLights>,
     state_handle: Weak<Mutex<MacWindowState>>,
     films_while_hidden: bool,
     #[cfg(feature = "test-support")]
@@ -1054,6 +1057,9 @@ impl MacWindowState {
 
     fn fade_traffic_lights(&mut self) {
         self.sync_sharing_indicator();
+        if let Some(lights) = &self.fullscreen_lights {
+            lights.fade(self.traffic_light_alpha);
+        }
         let Some(buttons) = self.traffic_light_buttons() else {
             return;
         };
@@ -1105,6 +1111,7 @@ impl MacWindowState {
         if self.holds_traffic_lights_for_sheet() {
             return;
         }
+        self.sync_fullscreen_lights();
         if self.pending_titlebar_visibility || !self.native_titlebar_visible {
             self.update_native_titlebar_visibility();
         }
@@ -1233,7 +1240,7 @@ impl MacWindowState {
             return;
         };
         if let Some(titlebar_container) = Self::titlebar_container(&close_button) {
-            let hidden = !self.native_titlebar_visible;
+            let hidden = !self.native_titlebar_visible || self.fullscreen_lights.is_some();
             if titlebar_container.isHidden() != hidden {
                 layout_writes::record_in_window(Writer::TrafficLights, self.native_window());
                 titlebar_container.setHidden(hidden);
@@ -2099,6 +2106,8 @@ impl MacWindow {
                 material_change_presents: 0,
                 traffic_light_requests: traffic_lights::TrafficLightRequests::default(),
                 traffic_light_watch: None,
+                integrates_fullscreen_lights: false,
+                fullscreen_lights: None,
                 state_handle: Weak::new(),
                 films_while_hidden,
                 #[cfg(feature = "test-support")]
@@ -3855,6 +3864,19 @@ impl PlatformWindow for MacWindow {
 
     fn set_traffic_light_origin(&self, origin: Point<Pixels>) {
         self.set_traffic_light_position(origin);
+    }
+
+    fn set_integrates_fullscreen_traffic_lights(&self, integrates: bool) {
+        let mut state = self.0.lock();
+        if state.integrates_fullscreen_lights == integrates {
+            return;
+        }
+        state.integrates_fullscreen_lights = integrates;
+        let shows = state.uses_fullscreen_backdrop();
+        drop(state);
+        if shows {
+            place_traffic_lights(&self.0);
+        }
     }
 
     fn set_traffic_light_alpha(&self, alpha: f32) {
@@ -5690,6 +5712,19 @@ fn place_traffic_lights(window_state: &Rc<Mutex<MacWindowState>>) {
     }
 }
 
+fn place_fullscreen_lights(window_state: &Rc<Mutex<MacWindowState>>) {
+    let mut lock = window_state.lock();
+    if !lock.integrates_fullscreen_lights {
+        return;
+    }
+    if layout_writes::in_layout_or_display_callback() {
+        drop(lock);
+        schedule_traffic_light_layout(window_state);
+    } else if !lock.holds_traffic_lights_for_sheet() {
+        lock.sync_fullscreen_lights();
+    }
+}
+
 fn put_back_traffic_lights(window_state: &Weak<Mutex<MacWindowState>>) {
     let Some(window_state) = window_state.upgrade() else {
         return;
@@ -5699,8 +5734,8 @@ fn put_back_traffic_lights(window_state: &Weak<Mutex<MacWindowState>>) {
     };
     if lock.closed.load(Ordering::Acquire)
         || lock.traffic_light_position.is_none()
-        || lock.traffic_light_frames.is_none()
-        || lock.uses_fullscreen_backdrop()
+        || lock.fullscreen_lights.is_none()
+            && (lock.traffic_light_frames.is_none() || lock.uses_fullscreen_backdrop())
     {
         return;
     }
@@ -5861,6 +5896,7 @@ extern "C" fn window_will_enter_fullscreen(this: &AnyObject, _: Sel, _: *mut Any
     }
     lock.apply_fullscreen_titlebar_opacity();
     drop(lock);
+    place_fullscreen_lights(&window_state);
     sync_fullscreen_backdrop(&window_state);
 }
 
@@ -5870,6 +5906,7 @@ extern "C" fn window_did_enter_fullscreen(this: &AnyObject, _: Sel, _: *mut AnyO
     lock.is_entering_fullscreen = false;
     lock.invalidate_geometry_cache();
     drop(lock);
+    place_fullscreen_lights(&window_state);
     sync_fullscreen_backdrop(&window_state);
 }
 
@@ -5907,6 +5944,7 @@ extern "C" fn window_did_fail_to_exit_fullscreen(this: &AnyObject, _: Sel, _: *m
         lock.schedule_host_button_restore();
     }
     drop(lock);
+    place_fullscreen_lights(&window_state);
     sync_fullscreen_backdrop(&window_state);
 }
 

@@ -5289,6 +5289,7 @@ impl BrowserWindowView {
             .filter(|_| alpha > 0.0)
             .map(traffic_light_origin)
             .unwrap_or_else(|| tucked_traffic_lights(ardia_theme::layout::lights::CENTER[1]));
+        window.set_integrates_fullscreen_traffic_lights(layout.keeps_lights_in_full_screen());
         self.backdrop.place_frame_lights(origin, alpha, window);
         fading
     }

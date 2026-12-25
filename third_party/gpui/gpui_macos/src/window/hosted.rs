@@ -3,9 +3,9 @@ use super::{
     native_views::{
         route_key_down, route_make_first_responder, route_perform_key_equivalent, route_send_event,
     },
-    sync_fullscreen_backdrop, window_did_change_key_status, window_did_change_occlusion_state,
-    window_did_change_screen, window_did_end_sheet, window_did_move, window_did_resize,
-    window_state_if_set,
+    place_fullscreen_lights, sync_fullscreen_backdrop, window_did_change_key_status,
+    window_did_change_occlusion_state, window_did_change_screen, window_did_end_sheet,
+    window_did_move, window_did_resize, window_state_if_set,
 };
 use crate::ns_string;
 use block2::RcBlock;
@@ -411,6 +411,7 @@ pub(super) fn window_state(native_window: *mut AnyObject) -> Option<Rc<Mutex<Mac
 extern "C" fn window_did_change_fullscreen(this: &AnyObject, _: Sel, _: *mut AnyObject) {
     if let Some(window_state) = unsafe { window_state_if_set(this) } {
         window_state.lock().invalidate_geometry_cache();
+        place_fullscreen_lights(&window_state);
         sync_fullscreen_backdrop(&window_state);
     }
 }

@@ -117,7 +117,8 @@ fn full_screen_video_with_peek(
 fn assert_live_frame(browser: &Browser, cx: &mut TestAppContext, full: bool) {
     let layout = browser.view(cx, |view| view.chrome_layout().unwrap());
     assert_eq!(layout.window_frame.full_screen, full);
-    assert_eq!(layout.lights.is_none(), full);
+    let system_title_bar = full && !layout.keeps_lights_in_full_screen();
+    assert_eq!(layout.lights.is_none(), system_title_bar);
     assert_ne!(window_of(browser, &browser.state()).is_full_screen(), full);
 }
 
@@ -176,7 +177,7 @@ fn live_frame_centres_the_dia_profile_over_full_screen_video(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn live_frame_reclaims_the_strip_lights_gap_in_a_private_window(cx: &mut TestAppContext) {
+fn live_frame_keeps_the_strip_beside_its_lights_in_a_private_window(cx: &mut TestAppContext) {
     let _platform = DrawnPlatform::on(cx, Platform::Mac);
     let browser = Browser::open_kind(cx, WindowKind::Incognito, |_| {});
     browser.set_tab_layout(cx, TabLayout::Top);
@@ -186,7 +187,7 @@ fn live_frame_reclaims_the_strip_lights_gap_in_a_private_window(cx: &mut TestApp
     browser.redraw(cx);
     assert_live_frame(&browser, cx, true);
     let full = browser.drawn(cx, "tab-strip-clip");
-    assert!(full.left() < windowed.left());
+    assert_eq!(full.left(), windowed.left());
 }
 
 fn assert_dismissed(browser: &Browser, cx: &mut TestAppContext, hidden: bool, how: &str) {

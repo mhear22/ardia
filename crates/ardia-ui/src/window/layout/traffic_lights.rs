@@ -24,6 +24,10 @@ pub(super) fn placement(
     }
 }
 
+pub(super) fn stay_in_full_screen() -> bool {
+    platform() == Platform::Mac
+}
+
 const LIGHT_GLYPH_HALF: f32 = 6.0;
 
 pub const STRIP_LANDING_FADE: f32 = 6.0;
@@ -53,6 +57,10 @@ impl ChromeLayout {
             (self.strip_hidden() && cover > self.card.y)
                 .then_some(ardia_theme::layout::lights::TOP_STRIP_CENTER)
         })
+    }
+
+    pub fn keeps_lights_in_full_screen(&self) -> bool {
+        self.strip.is_some() && self.lights.is_some() && !self.page_full_screen
     }
 
     fn lights_beside_the_card(&self, [center, _]: [f32; 2]) -> f32 {
