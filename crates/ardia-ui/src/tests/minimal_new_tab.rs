@@ -6,7 +6,7 @@ use ardia_state::settings::SettingsPatch;
 use ardia_state::{Action, NewTab, PageUpdate, TabId};
 use gpui::{ClipboardItem, TestAppContext};
 
-use super::support::{Browser, InWindow};
+use super::support::{Browser, InWindow, active_profile};
 use crate::host::UiHost as _;
 
 #[derive(Clone, Copy, Debug)]
@@ -20,7 +20,12 @@ fn browser(cx: &mut TestAppContext, layout: Layout, minimal: bool) -> Browser {
     if matches!(layout, Layout::Horizontal) {
         browser.set_tab_layout(cx, TabLayout::Top);
     }
-    browser.patch(cx, SettingsPatch::new().set("minimalismMode", minimal));
+    browser.patch(
+        cx,
+        SettingsPatch::new()
+            .set("minimalismMode", minimal)
+            .set("newTabOpens", if minimal { "commandBar" } else { "page" }),
+    );
     browser.redraw(cx);
     browser
 }
@@ -1015,6 +1020,54 @@ fn without_minimalism_command_t_opens_the_new_tab_page_and_focuses_its_box(
         assert!(
             browser.view(cx, |v| v.panel.is_open() && v.panel.is_hero()),
             "{layout:?}: ⌘T focuses that box instead of opening the bar over it"
+        );
+    }
+}
+
+#[gpui::test]
+fn minimalism_opens_the_new_tab_page_with_its_bookmarks_bar_when_that_is_the_setting(
+    cx: &mut TestAppContext,
+) {
+    for layout in [Layout::Vertical, Layout::Horizontal] {
+        let browser = browser(cx, layout, true);
+        browser.patch(
+            cx,
+            SettingsPatch::new()
+                .set("newTabOpens", "page")
+                .set("bookmarksBar", "newTab"),
+        );
+        browser.redraw(cx);
+        crate::pages::bookmarks::edits::add_url_to_bar(
+            browser.host.store(),
+            &active_profile(&browser),
+            "Saved",
+            "https://saved.example/",
+        )
+        .expect("a bookmark");
+        browser.redraw(cx);
+        assert!(browser.bounds(cx, "bookmarks-bar").is_none(), "{layout:?}");
+        let count = browser.tab_count();
+        browser.keys(cx, "cmd-t");
+        let (hero, _) = boxes(&browser, cx);
+        assert_eq!(browser.tab_count(), count + 1, "{layout:?}: ⌘T opens a tab");
+        assert!(hero, "{layout:?}: the new tab page shows its own box");
+        assert!(
+            browser.view(cx, |v| v.panel.is_open() && v.panel.is_hero()),
+            "{layout:?}: ⌘T focuses that box"
+        );
+        assert!(
+            browser.bounds(cx, "bookmarks-bar").is_some(),
+            "{layout:?}: the bookmarks bar shows on the new tab page"
+        );
+        browser.keys(cx, "cmd-l");
+        assert!(
+            browser.view(cx, |v| v.panel.is_open()),
+            "{layout:?}: ⌘L still takes an address"
+        );
+        assert_eq!(
+            browser.tab_count(),
+            count + 1,
+            "{layout:?}: in the same tab"
         );
     }
 }

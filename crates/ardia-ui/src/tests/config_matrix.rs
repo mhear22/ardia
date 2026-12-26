@@ -1108,7 +1108,7 @@ fn run_reveal(config: &Config, cx: &mut Cx) -> Findings {
 pub fn old_tour_stops(config: &Config) -> Vec<&'static str> {
     let vertical = config.vertical();
     let address_in_sidebar = config.minimal || config.address == AddressBar::Sidebar;
-    let ntp = config.new_tab_page && !config.minimal;
+    let ntp = config.new_tab_page;
     let mut stops = Vec::new();
     if ntp {
         stops.push("commandBar");

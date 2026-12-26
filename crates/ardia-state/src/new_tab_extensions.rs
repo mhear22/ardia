@@ -718,10 +718,16 @@ mod tests {
             new_tab_choice(&bar, Some(&place(false)), &listed),
             NewTabChoice::default()
         );
-        let minimal = settings(SettingsPatch::new().set("minimalismMode", true));
+        let minimal = settings(
+            SettingsPatch::new()
+                .set("newTabUrl", "example.com")
+                .set("minimalismMode", true),
+        );
         assert_eq!(
-            new_tab_choice(&minimal, Some(&place(false)), &listed),
-            NewTabChoice::default()
+            new_tab_choice(&minimal, Some(&place(false)), &listed)
+                .url
+                .as_deref(),
+            Some("https://example.com")
         );
     }
 

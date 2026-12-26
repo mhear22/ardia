@@ -350,9 +350,7 @@ impl Row {
             }
             When::Minimalism => settings.minimalism_mode,
             When::Framed => !settings.minimalism_mode && !settings.borderless_mode,
-            When::NewTabPage => {
-                settings.new_tab_opens == NewTabOpens::Page && !settings.minimalism_mode
-            }
+            When::NewTabPage => settings.new_tab_opens == NewTabOpens::Page,
             When::NewTabCommandBar => settings.new_tab_opens() == NewTabOpens::CommandBar,
             When::CompactNewTabCommandBar => {
                 settings.new_tab_opens() == NewTabOpens::CommandBar

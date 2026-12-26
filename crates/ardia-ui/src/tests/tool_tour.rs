@@ -293,7 +293,9 @@ fn a_minimalism_blank_tab_is_an_empty_card_with_no_new_tab_stops(cx: &mut TestAp
     settings(
         &browser,
         cx,
-        SettingsPatch::new().set("minimalismMode", true),
+        SettingsPatch::new()
+            .set("minimalismMode", true)
+            .set("newTabOpens", "commandBar"),
     );
     assert_eq!(take_tour(&browser, cx), ["tabs", "done"]);
     end(&browser, cx);

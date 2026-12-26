@@ -543,7 +543,9 @@ pub fn description(view: &SettingsWindowView, row: &Row) -> Option<SharedString>
         {
             Some("Genius opens new tabs next to the current one until you choose here.".to_owned())
         }
-        "tabs.openLinksInLittleArdia" if view.state.air_traffic.fallback.is_some() => Some("Link routing in Automations overrides this setting.".to_owned()),
+        "tabs.openLinksInLittleArdia" if view.state.air_traffic.fallback.is_some() => {
+            Some("Link routing in Automations overrides this setting.".to_owned())
+        }
         "tabs.openLinksInLittleArdia" => Some(if settings.open_links_in_little_ardia {
             "A link from Discord, Slack or Mail opens in Little Ardia, a small window of its own. ⌘O moves it into Ardia; closing it throws it away.".to_owned()
         } else {
@@ -565,7 +567,11 @@ pub fn description(view: &SettingsWindowView, row: &Row) -> Option<SharedString>
                 &[
                     (
                         "edge",
-                        crate::i18n::t(if top_tabs(&view.state) { "top edge" } else { "edge" }),
+                        crate::i18n::t(if top_tabs(&view.state) {
+                            "top edge"
+                        } else {
+                            "edge"
+                        }),
                     ),
                     ("keys", &keys),
                 ],
@@ -578,7 +584,10 @@ pub fn description(view: &SettingsWindowView, row: &Row) -> Option<SharedString>
                 .shortcut_map(platform)
                 .primary("toggleMinimalism")
                 .map(|shortcut| {
-                    crate::i18n::tf(" {keys} toggles it.", &[("keys", &shortcut.format(platform))])
+                    crate::i18n::tf(
+                        " {keys} toggles it.",
+                        &[("keys", &shortcut.format(platform))],
+                    )
                 })
                 .unwrap_or_default();
             Some(crate::i18n::tf(
@@ -586,23 +595,39 @@ pub fn description(view: &SettingsWindowView, row: &Row) -> Option<SharedString>
                 &[("keys", &keys)],
             ))
         }
-        "shortcuts.mouseGestures" if !settings.mouse_gestures => Some("Hold the right mouse button and draw on a page.".to_owned()),
-        "advanced.sleepUnusedTabsAfter" if settings.sleep_unused_tabs_after.hours().is_none() => return None,
-        "advanced.programControl" => view.host.program_control_note().map(|status| format!("{} {}", crate::i18n::t(row.description), crate::i18n::tr(&status))),
-        "general.separateDownloadFolders" if settings.separate_download_folders => Some("Turning this off uses the default profile’s folder for all profiles.".to_owned()),
-        "tabs.newTabUrl" if invalid_tab_address(&view.new_tab_typed) => Some("Enter a valid address, such as example.com. Your previous address is still in use.".to_owned()),
-        "tabs.buttons" if top_tabs(&view.state) => Some("Hide Tabs in the toolbar.".to_owned()),
-        "tabs.newTabOpens" | "appearance.newTabOpens" if settings.minimalism_mode => Some(
-            "Minimalism mode opens the command bar. Your choice here comes back when you turn it off."
+        "shortcuts.mouseGestures" if !settings.mouse_gestures => {
+            Some("Hold the right mouse button and draw on a page.".to_owned())
+        }
+        "advanced.sleepUnusedTabsAfter" if settings.sleep_unused_tabs_after.hours().is_none() => {
+            return None;
+        }
+        "advanced.programControl" => view.host.program_control_note().map(|status| {
+            format!(
+                "{} {}",
+                crate::i18n::t(row.description),
+                crate::i18n::tr(&status)
+            )
+        }),
+        "general.separateDownloadFolders" if settings.separate_download_folders => {
+            Some("Turning this off uses the default profile’s folder for all profiles.".to_owned())
+        }
+        "tabs.newTabUrl" if invalid_tab_address(&view.new_tab_typed) => Some(
+            "Enter a valid address, such as example.com. Your previous address is still in use."
                 .to_owned(),
         ),
+        "tabs.buttons" if top_tabs(&view.state) => Some("Hide Tabs in the toolbar.".to_owned()),
         "advanced.memorySaver" if !settings.memory_saver => return None,
         "advanced.memorySaver" => {
             let level = memory_saver_level(settings);
-            Some(match rows::MEMORY_SAVER.iter().find(|(value, _, _)| *value == level) {
-                Some((_, _, text)) => (*text).to_owned(),
-                None => memory_saver_custom_description(settings),
-            })
+            Some(
+                match rows::MEMORY_SAVER
+                    .iter()
+                    .find(|(value, _, _)| *value == level)
+                {
+                    Some((_, _, text)) => (*text).to_owned(),
+                    None => memory_saver_custom_description(settings),
+                },
+            )
         }
         "advanced.batterySaver" => {
             let current = text_value(settings, "batterySaverWhen");
@@ -619,14 +644,18 @@ pub fn description(view: &SettingsWindowView, row: &Row) -> Option<SharedString>
         } else {
             ctrl_tab_summary(settings)
         }),
-        "shortcuts.peekModifier" if text_value(settings, "splitLinkModifier") == "alt" => Some(format!(
-            "{} ⌥-click opens a split now: choosing it here moves split view back to ⌥⇧-click.",
-            row.description
-        )),
-        "shortcuts.splitLinkModifier" if text_value(settings, "peekModifier") == "alt" => Some(format!(
-            "{} ⌥-click peeks now: choosing it here moves Peek back to ⇧-click.",
-            row.description
-        )),
+        "shortcuts.peekModifier" if text_value(settings, "splitLinkModifier") == "alt" => {
+            Some(format!(
+                "{} ⌥-click opens a split now: choosing it here moves split view back to ⌥⇧-click.",
+                row.description
+            ))
+        }
+        "shortcuts.splitLinkModifier" if text_value(settings, "peekModifier") == "alt" => {
+            Some(format!(
+                "{} ⌥-click peeks now: choosing it here moves Peek back to ⇧-click.",
+                row.description
+            ))
+        }
         "general.downloadsFolder" => view
             .host
             .download_settings(&default_profile(view))
@@ -635,9 +664,9 @@ pub fn description(view: &SettingsWindowView, row: &Row) -> Option<SharedString>
             .and_then(|profile| view.host.download_settings(&profile))
             .map(|current| downloads_line(&current)),
         "profiles.exportBookmarks" => view.sub.bookmarks_status.clone(),
-        "general.shareDiagnostics" => Some(
-            "Crashes and anonymous usage stats. Never sites, searches, or tabs.".to_owned(),
-        ),
+        "general.shareDiagnostics" => {
+            Some("Crashes and anonymous usage stats. Never sites, searches, or tabs.".to_owned())
+        }
         "general.engineMode" if view.host.engine_mode_switching() => {
             Some(crate::settings::engines::mode_footer(view))
         }
@@ -2815,23 +2844,15 @@ fn custom_control(view: &SettingsWindowView, row: &'static Row, which: Custom) -
                 )]
             },
         ),
-        Custom::NewTabOpens => {
-            let minimal = settings.minimalism_mode;
-            let current = if minimal {
-                "commandBar".to_owned()
-            } else {
-                text_value(settings, "newTabOpens")
-            };
-            static_choice_popup(
-                view,
-                row,
-                &current,
-                rows::NEW_TAB_OPENS,
-                160.,
-                minimal,
-                |value| vec![set("newTabOpens", value.to_owned())],
-            )
-        }
+        Custom::NewTabOpens => static_choice_popup(
+            view,
+            row,
+            &text_value(settings, "newTabOpens"),
+            rows::NEW_TAB_OPENS,
+            160.,
+            false,
+            |value| vec![set("newTabOpens", value.to_owned())],
+        ),
         Custom::NewTabPosition => {
             let options = if top_tabs(&view.state) {
                 rows::NEW_TABS_ACROSS

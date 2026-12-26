@@ -133,7 +133,7 @@ mod tests {
                 .set("newTabUrl", "example.com")
                 .set("minimalismMode", true),
         );
-        assert_eq!(home_url(&minimal), None);
+        assert_eq!(home_url(&minimal).as_deref(), Some("https://example.com"));
     }
 
     #[test]

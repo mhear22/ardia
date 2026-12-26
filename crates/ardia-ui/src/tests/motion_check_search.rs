@@ -1026,7 +1026,8 @@ fn short_command_bar_footer_clicks_reach_each_action_after_resize(cx: &mut TestA
             .set("interfaceScale", scale)
             .set("tabLayout", layout)
             .set("addressBar", address)
-            .set("minimalismMode", minimal);
+            .set("minimalismMode", minimal)
+            .set("newTabOpens", if minimal { "commandBar" } else { "page" });
         apply_settings(&browser, cx, settings);
         if hide {
             browser.keys(cx, "cmd-s");

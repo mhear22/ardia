@@ -21,6 +21,8 @@ fn empty_cards_hide_only_when_new_tab_opens_the_command_bar() {
     assert_eq!(shown(&world), (true, true));
     world.set_setting("newTabOpens", "page");
     world.set_setting("minimalismMode", true);
+    assert_eq!(shown(&world), (true, false));
+    world.set_setting("newTabOpens", "commandBar");
     assert_eq!(shown(&world), (true, true));
     let tab = world.state.tab(page.as_str()).expect("the page").clone();
     assert!(!world.state.hidden_empty_card(&tab));

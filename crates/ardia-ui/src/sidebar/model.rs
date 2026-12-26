@@ -631,6 +631,8 @@ mod tests {
         assert_eq!(listed(&world), (false, false));
         setting(&mut world, "newTabOpens", "page".into());
         setting(&mut world, "minimalismMode", true.into());
+        assert_eq!(listed(&world), (true, true));
+        setting(&mut world, "newTabOpens", "commandBar".into());
         assert_eq!(listed(&world), (false, false));
     }
 

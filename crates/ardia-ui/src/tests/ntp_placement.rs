@@ -92,9 +92,9 @@ fn command_t_in_minimalism_after_an_engine_backed_new_tab_opens_the_command_bar(
         }
         browser.new_tab(cx, "https://news.example/story");
         settle(&browser, cx);
-        for keys in ["minimalism", "cmd-t", "escape", "minimalism", "cmd-t"] {
-            if keys == "minimalism" {
-                browser.run(cx, "toggleMinimalism");
+        for keys in ["page", "cmd-t", "escape", "commandBar", "cmd-t"] {
+            if keys == "page" || keys == "commandBar" {
+                browser.patch(cx, SettingsPatch::new().set("newTabOpens", keys));
             } else {
                 browser.keys(cx, keys);
             }
@@ -126,7 +126,12 @@ fn command_t_in_minimalism_after_an_engine_backed_new_tab_opens_the_command_bar(
 fn command_l_on_an_empty_card_opens_the_new_tab_bar_with_the_open_tabs(cx: &mut TestAppContext) {
     for top in [false, true] {
         let label = format!("horizontal {top}");
-        let browser = open(cx, SettingsPatch::new().set("minimalismMode", true));
+        let browser = open(
+            cx,
+            SettingsPatch::new()
+                .set("minimalismMode", true)
+                .set("newTabOpens", "commandBar"),
+        );
         if top {
             browser.set_tab_layout(cx, ardia_state::model::TabLayout::Top);
         }
@@ -169,7 +174,12 @@ fn command_l_on_an_empty_card_opens_the_new_tab_bar_with_the_open_tabs(cx: &mut 
 
 #[gpui::test]
 fn command_t_keeps_a_new_tab_bar_that_showed_by_itself_then_closes_it(cx: &mut TestAppContext) {
-    let browser = open(cx, SettingsPatch::new().set("minimalismMode", true));
+    let browser = open(
+        cx,
+        SettingsPatch::new()
+            .set("minimalismMode", true)
+            .set("newTabOpens", "commandBar"),
+    );
     browser.new_tab(cx, "https://news.example/story");
     settle(&browser, cx);
     let outcome = browser

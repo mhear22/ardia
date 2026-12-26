@@ -716,11 +716,7 @@ impl Settings {
     }
 
     pub fn new_tab_opens(&self) -> NewTabOpens {
-        if self.minimalism_mode {
-            NewTabOpens::CommandBar
-        } else {
-            self.new_tab_opens
-        }
+        self.new_tab_opens
     }
 
     pub fn command_bar_shows_pinned(&self) -> bool {

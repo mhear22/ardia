@@ -2255,13 +2255,15 @@ pub(crate) mod tests {
         assert!(new_tab_prewarms(&state, WindowKind::Main, &tab));
         std::sync::Arc::make_mut(&mut state.settings).minimalism_mode = true;
         assert!(
-            !new_tab_prewarms(&state, WindowKind::Main, &tab),
-            "minimalism makes ⌘T open the bar, so a blank tab stays an empty card"
+            new_tab_prewarms(&state, WindowKind::Main, &tab),
+            "minimalism keeps the new tab page"
         );
-        let settings = std::sync::Arc::make_mut(&mut state.settings);
-        settings.minimalism_mode = false;
-        settings.new_tab_opens = NewTabOpens::CommandBar;
-        assert!(!new_tab_prewarms(&state, WindowKind::Main, &tab));
+        for minimalism in [true, false] {
+            let settings = std::sync::Arc::make_mut(&mut state.settings);
+            settings.minimalism_mode = minimalism;
+            settings.new_tab_opens = NewTabOpens::CommandBar;
+            assert!(!new_tab_prewarms(&state, WindowKind::Main, &tab));
+        }
     }
 
     #[test]
