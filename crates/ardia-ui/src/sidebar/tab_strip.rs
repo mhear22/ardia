@@ -48,7 +48,7 @@ use crate::primitives::tokens::{opacity, space, type_size};
 use crate::sidebar::pinned_grid::click;
 use crate::sidebar::row_look;
 use crate::sidebar::strip_layout::*;
-use crate::sidebar::tab_row::{drag_payload, plain_press, row_id};
+use crate::sidebar::tab_row::{self, drag_payload, plain_press, row_id};
 use crate::sidebar::tile_transition::{self, Surface};
 use crate::window::chrome::{Chrome, TabDrag, TabDragGhost, tab_title};
 use crate::window::layout::Rect;
@@ -514,13 +514,13 @@ fn selected_shape_on(
         .into_any_element()
 }
 
-fn item_row(
-    c: &Chrome,
-    id: SharedString,
-    hoverable: bool,
-    inset: Option<f32>,
-) -> gpui::Stateful<gpui::Div> {
-    chip_row(c.p, id, hoverable, inset)
+fn multi_selection(c: &Chrome, id: &TabId, radius: f32) -> Option<gpui::Div> {
+    tab_row::holds_selection(c, id).then(|| {
+        let tokens = row_look::tokens_of(c);
+        let width = ardia_theme::layout::sidebar::ROW_SELECTED_HAIRLINE;
+        let mark = tab_row::selection_hairline(tokens.multi_selected_stroke, width);
+        mark.rounded(px(radius)).bg(tokens.multi_selected)
+    })
 }
 
 pub(crate) fn chip_row(
@@ -1425,13 +1425,14 @@ fn native_tab_chip(c: &Chrome, tab: &Tab, width: f32, tuck: Option<TabId>) -> An
     let surface_wash =
         container.filter(|_| active && !floating() && c.state.split_of(tab.id.as_str()).is_none());
     let lift = chip_favicon_lift(c, &favicon, active, band, surface_wash);
-    let row = item_row(
-        c,
+    let row = chip_row(
+        c.p,
         SharedString::from(format!("strip-row:{}", tab.id)),
         !active,
         inset,
     )
     .hit_outset(chip_hit_outset(true, true))
+    .children(multi_selection(c, &tab.id, tab_radius()))
     .when_some(
         container.filter(|_| surface_wash.is_none()),
         |this, mark| {
@@ -1706,6 +1707,7 @@ fn split_chip(c: &Chrome, tabs: &[TabId], width: f32) -> AnyElement {
                 .when(i == 0, |this| this.pl(px(CHIP_PAD_LEFT)))
                 .when(i + 1 == count, |this| this.pr(px(CHIP_PAD_RIGHT)))
                 .hit_outset(chip_hit_outset(i == 0, i + 1 == count))
+                .children(multi_selection(c, id, tab_radius()))
                 .when(i == 0, |this| {
                     this.child(div().flex_none().w(px(14.)).mr(px(space::XS)).child(icon(
                         if vertical {
@@ -1774,8 +1776,8 @@ fn split_chip(c: &Chrome, tabs: &[TabId], width: f32) -> AnyElement {
             this.child(selected_shape(c, width, band, None))
         })
         .child(
-            item_row(
-                c,
+            chip_row(
+                c.p,
                 SharedString::from(format!("strip-split-row:{first}")),
                 !active,
                 Some(0.0),
@@ -2677,6 +2679,7 @@ fn pinned_dock(c: &Chrome, ids: &[TabId]) -> AnyElement {
                     ))
                 })
                 .when(!glass && !active, |this| TabControl::interactive(this, &p))
+                .children(multi_selection(c, id, pinned_face_radius()))
                 .child(
                     div()
                         .relative()

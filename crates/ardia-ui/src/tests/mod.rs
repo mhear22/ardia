@@ -226,6 +226,7 @@ mod tab_layout_toggle;
 mod tab_number_keys;
 mod tab_speaker;
 mod tab_strip_close;
+mod tab_strip_selection;
 mod tab_switch_parts;
 mod tab_switcher_keys;
 mod tab_switcher_page_focus;
