@@ -100,6 +100,94 @@ fn new_tab_extension_buttons_and_menu_rows_run_on_the_blank_tab(cx: &mut TestApp
 }
 
 #[gpui::test]
+fn the_app_menu_opens_extensions_in_minimalism_and_keeps_settings_last(cx: &mut TestAppContext) {
+    let browser = Browser::open(cx);
+    browser.patch(
+        cx,
+        SettingsPatch::new()
+            .set("tabLayout", "top")
+            .set("minimalismMode", true),
+    );
+    let tab = browser.new_tab(cx, "https://page.example/");
+    assert!(browser.bounds(cx, "toolbar").is_none());
+    menu(&browser, cx, MenuTarget::App);
+    browser.click(cx, "menu-extensions");
+    browser.redraw(cx);
+    assert!(browser.bounds(cx, "menu-manageExtensions").is_some());
+
+    let action = |id, name, pinned| ExtensionItem {
+        action_enabled: true,
+        ..extension(id, name, pinned)
+    };
+    browser.host.set_extensions(vec![
+        action("first", "Bravo", false),
+        ExtensionItem {
+            enabled: false,
+            ..action("disabled", "Disabled", false)
+        },
+        ExtensionItem {
+            has_action: false,
+            ..action("background", "Background", false)
+        },
+        action("second", "alpha", true),
+    ]);
+    browser.redraw(cx);
+    let alpha = browser.drawn(cx, "menu-extension:second");
+    let bravo = browser.drawn(cx, "menu-extension:first");
+    let settings = browser.drawn(cx, "menu-manageExtensions");
+    assert!(alpha.top() < bravo.top() && bravo.top() < settings.top());
+    assert!(browser.bounds(cx, "menu-extension:disabled").is_none());
+    assert!(browser.bounds(cx, "menu-extension:background").is_none());
+    browser.click(cx, "menu-extension:first");
+    assert!(browser.host.calls().contains(&HostCall::Extension {
+        tab,
+        extension: "first".into(),
+    }));
+    assert!(browser.host.take_extension_anchor().is_some());
+    assert!(browser.view(cx, |view| view.ui.menu.is_none()));
+}
+
+#[gpui::test]
+fn app_menu_keys_skip_unavailable_actions_and_use_the_visible_peek(cx: &mut TestAppContext) {
+    let browser = Browser::open_with(cx, |host| {
+        host.set_extensions(vec![
+            extension("blocked", "Blocked on this page", false),
+            ExtensionItem {
+                action_enabled: true,
+                ..extension("allowed", "Page Notes", true)
+            },
+        ]);
+    });
+    let source = browser.new_tab(cx, "https://page.example/");
+    let peek = browser
+        .host
+        .store()
+        .dispatch(Action::OpenPeek {
+            window: browser.window.clone(),
+            url: "https://peek.example/".into(),
+            source: Some(source),
+        })
+        .expect("opening a peek")
+        .tab
+        .expect("peek tab");
+    cx.run_until_parked();
+    browser.open_peek_fully(cx);
+    menu(&browser, cx, MenuTarget::App);
+    let extensions = browser.drawn(cx, "menu-extensions");
+    browser
+        .visual(cx)
+        .simulate_mouse_move(extensions.center(), None, gpui::Modifiers::none());
+    browser.redraw(cx);
+    browser.keys(cx, "right");
+    assert!(browser.bounds(cx, "menu-extension:blocked").is_some());
+    browser.keys(cx, "enter");
+    assert!(browser.host.calls().contains(&HostCall::Extension {
+        tab: peek,
+        extension: "allowed".into(),
+    }));
+}
+
+#[gpui::test]
 fn the_extensions_menu_shows_logos_and_keeps_extension_order(cx: &mut TestAppContext) {
     let logo = |color: &str| {
         crate::primitives::favicon::encoded_data_uri(&format!(

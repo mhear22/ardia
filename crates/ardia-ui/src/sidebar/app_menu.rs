@@ -5,7 +5,7 @@ use ardia_state::windows::BrowserWindow;
 
 use crate::keybindings::hint;
 use crate::msg::{MenuTarget, Msg};
-use crate::popovers::context_menu::{MenuEntry, MenuItem};
+use crate::popovers::context_menu::{MenuEntry, MenuItem, sections};
 use crate::popovers::menu_items::browser_layout_items;
 use crate::primitives::controls::IconButton;
 use crate::primitives::icons::Icon;
@@ -46,7 +46,11 @@ fn item(state: &BrowserState, command: Command, symbol: &'static str) -> MenuEnt
         .entry()
 }
 
-pub fn app_menu(state: &BrowserState, window: &BrowserWindow) -> Vec<MenuEntry> {
+pub fn app_menu(
+    state: &BrowserState,
+    window: &BrowserWindow,
+    extension_actions: Vec<MenuEntry>,
+) -> Vec<MenuEntry> {
     vec![
         item(state, Command::NewTab, "plus.app"),
         item(state, Command::NewWindow, "macwindow.badge.plus"),
@@ -54,7 +58,15 @@ pub fn app_menu(state: &BrowserState, window: &BrowserWindow) -> Vec<MenuEntry> 
         MenuEntry::Separator,
         item(state, Command::ShowHistory, "clock"),
         item(state, Command::Downloads, "arrow.down.circle"),
-        item(state, Command::ManageExtensions, "puzzlepiece.extension"),
+        MenuEntry::submenu(
+            "extensions",
+            "Extensions",
+            Some(Icon::PuzzleExtension),
+            sections(vec![
+                extension_actions,
+                vec![item(state, Command::ManageExtensions, "gearshape")],
+            ]),
+        ),
         MenuEntry::Separator,
         MenuEntry::submenu(
             "browserLayout",

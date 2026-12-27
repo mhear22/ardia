@@ -94,8 +94,15 @@ fn the_windows_and_linux_app_menu_offers_browser_layout_with_the_toggle_hint(
         .window(browser.window.as_str())
         .map(|window| window.as_ref().clone())
         .expect("window");
-    let menu = app_menu(&state, &window);
+    let menu = app_menu(&state, &window, Vec::new());
     let listed = commands(&menu);
+    let Some(MenuEntry::Submenu(extensions)) = find(&menu, &["Extensions"]) else {
+        panic!("the app menu has Extensions");
+    };
+    assert!(matches!(
+        extensions.children.as_slice(),
+        [MenuEntry::Item(item)] if item.key.as_ref() == Command::ManageExtensions.id()
+    ));
     for command in [
         Command::NewTab,
         Command::NewWindow,

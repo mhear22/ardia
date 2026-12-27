@@ -12,7 +12,7 @@ use crate::host_data::ExtensionItem;
 use crate::live::feed;
 use crate::live::menus::live_folder_menu;
 use crate::mock::{HostCall, MockUiHost};
-use crate::msg::Msg;
+use crate::msg::{MenuTarget, Msg};
 use crate::popovers::context_menu::{MenuEntry, MenuItem};
 use crate::popovers::extension_menus::{extension_entries, overflow_entries};
 use crate::popovers::toast::{ENGINE_VIDEO_SETTINGS_ACTION, open_settings_action};
@@ -199,6 +199,27 @@ fn clicking_site_settings_from_incognito_opens_the_original_profiles_site_page(
             .read_with(cx, |v, _| v.detail().cloned())
             .expect("open"),
         Some(Detail::Site("https://private.example".into()))
+    );
+}
+
+#[gpui::test]
+fn the_app_menu_keeps_extension_settings_in_the_current_profile(cx: &mut TestAppContext) {
+    let (browser, work) = second_profile_browser(cx);
+    send(
+        &browser,
+        cx,
+        Msg::Menu(Some((
+            MenuTarget::App,
+            gpui::point(gpui::px(80.), gpui::px(40.)),
+        ))),
+    );
+    browser.click(cx, "menu-extensions");
+    browser.click(cx, "menu-manageExtensions");
+    let settings = open_settings_for(&browser.host, cx);
+    assert_eq!(shown_profile(cx, settings), Some(work));
+    assert_eq!(
+        settings.read_with(cx, |v, _| v.flashed()).expect("open"),
+        Some(EXTENSIONS_ROW)
     );
 }
 

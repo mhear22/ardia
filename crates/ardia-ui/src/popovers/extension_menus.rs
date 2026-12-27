@@ -10,6 +10,7 @@ use crate::popovers::extensions::WEB_STORE_URL;
 use crate::primitives::icons::Icon;
 use crate::settings::SettingsDestination;
 use crate::window::chrome::Chrome;
+use crate::window::layout::Rect;
 
 fn open_tab(c: &Chrome, url: &str) -> Msg {
     Msg::Store(Action::NewTab {
@@ -42,36 +43,56 @@ pub fn overflow_entries(c: &Chrome) -> Vec<MenuEntry> {
     overflow_entries_at(c, c.active.map(|tab| &tab.id), None)
 }
 
+fn extension_row(item: &ExtensionItem, tab: Option<&TabId>, anchor: Option<Rect>) -> MenuEntry {
+    let mut row = MenuItem::new(format!("extension:{}", item.id), item.name.clone())
+        .verbatim()
+        .icon(Icon::PuzzleExtension);
+    row.image = item.icon.clone();
+    row.trailing_icon = item.pinned.then_some(Icon::PinFill);
+    let Some(tab) = tab else {
+        return row.enabled(false).entry();
+    };
+    let action = Msg::Extension {
+        tab: tab.clone(),
+        extension: item.id.clone(),
+    };
+    row.msg(match anchor {
+        Some(anchor) => action.at_extension_anchor(anchor),
+        None => action,
+    })
+    .entry()
+}
+
+pub(super) fn app_menu_actions(c: &Chrome) -> Vec<MenuEntry> {
+    let list = c.host.extensions(&c.window.id);
+    if list.profile.as_ref() != Some(&c.window.profile_id.suggestion_source()) {
+        return Vec::new();
+    }
+    let tab = c.state.shown_page(c.window.id.as_str()).map(|tab| &tab.id);
+    let anchor =
+        c.ui.menu
+            .as_ref()
+            .map(|(_, at)| crate::popovers::extensions::point_anchor(*at));
+    let mut actions = list.menu();
+    actions.retain(|item| item.has_action);
+    actions.sort_by_cached_key(|&item| (item.name.to_lowercase(), item.id.as_str()));
+    actions
+        .into_iter()
+        .map(|item| extension_row(item, tab.filter(|_| item.action_enabled), anchor))
+        .collect()
+}
+
 pub(super) fn overflow_entries_at(
     c: &Chrome,
     tab: Option<&TabId>,
     anchor: Option<gpui::Point<gpui::Pixels>>,
 ) -> Vec<MenuEntry> {
     let list = c.host.extensions(&c.window.id);
-    let enabled = list.menu();
     let anchor = anchor.map(crate::popovers::extensions::point_anchor);
-    let listed: Vec<MenuEntry> = enabled
-        .iter()
-        .map(|item| {
-            let mut row = MenuItem::new(format!("extension:{}", item.id), item.name.clone())
-                .icon(Icon::PuzzleExtension);
-            row.image = item.icon.clone();
-            row.trailing_icon = item.pinned.then_some(Icon::PinFill);
-            match tab {
-                Some(tab) => {
-                    let action = Msg::Extension {
-                        tab: tab.clone(),
-                        extension: item.id.clone(),
-                    };
-                    row.msg(match anchor {
-                        Some(anchor) => action.at_extension_anchor(anchor),
-                        None => action,
-                    })
-                    .entry()
-                }
-                None => row.enabled(false).entry(),
-            }
-        })
+    let listed = list
+        .menu()
+        .into_iter()
+        .map(|item| extension_row(item, tab, anchor))
         .collect();
     let dock_items: Vec<MenuEntry> = if c.window.kind == WindowKind::LittleArdia {
         Vec::new()

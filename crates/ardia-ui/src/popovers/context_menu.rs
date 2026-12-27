@@ -13,10 +13,12 @@ use crate::content::toolbar_menus;
 use crate::host::{NativeMenuItem, UiHost};
 use crate::look::Palette;
 use crate::msg::{Emit, MenuTarget, Msg};
+use crate::popovers::extension_menus as ext;
 use crate::popovers::menu_items;
 use crate::primitives::controls::{MenuRow, popover, section_label, separator};
 use crate::primitives::icons::{Icon, icon};
 use crate::primitives::list::wrapped_step;
+use crate::sidebar::app_menu::app_menu;
 use crate::window::chrome::Chrome;
 
 pub const MENU_WIDTH: f32 = 240.0;
@@ -405,8 +407,8 @@ pub fn menu_entries(c: &Chrome, target: &MenuTarget) -> Option<Vec<MenuEntry>> {
     Some(match target {
         MenuTarget::Page(_) => Vec::new(),
         MenuTarget::Tab(tab) => {
-            let targets = state
-                .tab(tab.as_str())
+            let subject = state.tab(tab.as_str());
+            let targets = subject
                 .and_then(|t| {
                     c.host
                         .sync_status()
@@ -416,10 +418,7 @@ pub fn menu_entries(c: &Chrome, target: &MenuTarget) -> Option<Vec<MenuEntry>> {
                         .cloned()
                 })
                 .unwrap_or_default();
-            let extras = state
-                .tab(tab.as_str())
-                .map(|t| tab_extras(c, t))
-                .unwrap_or_default();
+            let extras = subject.map(|t| tab_extras(c, t)).unwrap_or_default();
             menu_items::tab_or_selection_full(state, window, tab, &targets, &extras)
         }
         MenuTarget::Group(group) => {
@@ -431,7 +430,7 @@ pub fn menu_entries(c: &Chrome, target: &MenuTarget) -> Option<Vec<MenuEntry>> {
         }
         MenuTarget::Profile => menu_items::profile_menu(state, window),
         MenuTarget::LittleProfile => menu_items::profile_switch_items(state, window, false),
-        MenuTarget::App => crate::sidebar::app_menu::app_menu(state, window),
+        MenuTarget::App => app_menu(state, window, ext::app_menu_actions(c)),
         MenuTarget::TileFolder(folder) => tile_folder_menu(c, folder),
         MenuTarget::StripFolder(group) => strip_folder_menu(state, window.id.as_str(), group),
         MenuTarget::TileFolderActions(folder) => tile_folder_actions(c, folder),
@@ -732,7 +731,6 @@ pub fn show_native(
 }
 
 pub fn target_entries(c: &Chrome, target: &MenuTarget) -> Option<Vec<MenuEntry>> {
-    use crate::popovers::extension_menus as ext;
     menu_entries(c, target).or_else(|| match target {
         MenuTarget::CastSource(tab) => Some(ext::cast_source_entries(c, tab)),
         MenuTarget::Extensions => Some(ext::overflow_entries(c)),
@@ -793,6 +791,7 @@ struct CachedMenu {
 
 #[derive(Clone, PartialEq)]
 enum HostInput {
+    Extensions(crate::host_data::ExtensionList),
     Tab(crate::popovers::tab_menu_extras::TabExtras),
     Group(menu_items::SharedFolderMenu),
     Reload(crate::site::model::ReloadBlocker),
@@ -801,6 +800,7 @@ enum HostInput {
 
 fn host_input(c: &Chrome, target: &MenuTarget) -> Option<HostInput> {
     match target {
+        MenuTarget::App => Some(HostInput::Extensions(c.host.extensions(&c.window.id))),
         MenuTarget::Tab(tab) => Some(HostInput::Tab(
             c.state
                 .tab(tab.as_str())
