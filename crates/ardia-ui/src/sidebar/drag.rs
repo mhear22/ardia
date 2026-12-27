@@ -98,6 +98,11 @@ mod edge_glow;
 mod ghost_face;
 mod pane_order;
 mod row_spots;
+mod selection;
+pub use selection::carried_tabs;
+pub(crate) use selection::{
+    carries_multiple, clear_strip_drag, note_strip_drag, page_drag, selected_in_order,
+};
 #[cfg(test)]
 mod table_reuse_tests;
 mod window_tables;
@@ -433,6 +438,10 @@ enum DragState {
         spot: DropSpot,
         at: Instant,
     },
+    Strip {
+        tab: TabId,
+        moving: Vec<TabId>,
+    },
     Active(Box<ActiveDrag>),
 }
 
@@ -441,7 +450,7 @@ impl DragState {
         match self {
             Self::Active(drag) => drag.aim.spot.as_ref(),
             Self::External { spot, .. } => Some(spot),
-            Self::Idle | Self::Armed(_) => None,
+            Self::Idle | Self::Armed(_) | Self::Strip { .. } => None,
         }
     }
 
@@ -452,7 +461,7 @@ impl DragState {
                 crate::sidebar::motion_clock::since(*at)
                     < Duration::from_millis(EXTERNAL_HOLD_DEBOUNCE_MS)
             }
-            Self::Idle | Self::Armed(_) => false,
+            Self::Idle | Self::Armed(_) | Self::Strip { .. } => false,
         }
     }
 
@@ -2192,14 +2201,6 @@ pub fn sidebar_file_drop(
     })
 }
 
-pub fn carried_tabs(window: &str, tab: &TabId) -> Vec<TabId> {
-    with_drag(window, |s| {
-        (!s.moving.is_empty() && (split_row_id(tab).is_some() || s.moving.contains(tab)))
-            .then(|| s.moving.to_vec())
-    })
-    .unwrap_or_else(|| vec![tab.clone()])
-}
-
 pub fn row_gaps(c: &Chrome, tab: &TabId) -> (bool, bool) {
     if let Some(Incoming::Before(id)) = incoming(c) {
         return (&id == tab, false);
@@ -2554,11 +2555,7 @@ impl DropContext {
         if self.selection.len() < 2 || !self.selection.contains(tab) {
             return Vec::new();
         }
-        self.order
-            .iter()
-            .filter(|id| self.selection.contains(id))
-            .cloned()
-            .collect()
+        selected_in_order(&self.order, &self.selection)
     }
 
     fn tables(c: &Chrome) -> DropTables {

@@ -815,22 +815,6 @@ struct PaneDropTargets {
     bar: (Arc<dyn crate::UiHost>, crate::look::Palette),
 }
 
-crate::window::forget::window_state! {
-    static STRIP_DRAGS: std::collections::HashMap<String, TabId>;
-}
-
-pub fn note_strip_drag(window: &str, tab: &TabId) {
-    STRIP_DRAGS.with(|d| d.borrow_mut().insert(window.to_owned(), tab.clone()));
-}
-
-pub(crate) fn strip_drag(window: &str) -> Option<TabId> {
-    STRIP_DRAGS.with(|d| d.borrow().get(window).cloned())
-}
-
-pub(crate) fn clear_strip_drag(window: &str) {
-    STRIP_DRAGS.with(|d| d.borrow_mut().remove(window));
-}
-
 struct DropAim<'a> {
     ctx: &'a DropContext,
     panes: &'a [(TabId, Rect)],
@@ -862,11 +846,13 @@ impl DropAim<'_> {
         let one_tab = crate::sidebar::drag::dragged_folder(self.key).is_none();
         let rules = drop_rules(self.ctx, self.panes, &drag).filter(|_| inside && one_tab);
         let on_page = rules.is_some();
-        let next = rules.and_then(|rules| {
-            let current = held.read(cx).target.clone();
-            let rules = rules.in_span(self.exposed);
-            pane_drop_target(&rules.candidates, px_, py_, current.as_ref(), rules.sides)
-        });
+        let next = rules
+            .filter(|_| !crate::sidebar::drag::carries_multiple(self.key, &drag))
+            .and_then(|rules| {
+                let current = held.read(cx).target.clone();
+                let rules = rules.in_span(self.exposed);
+                pane_drop_target(&rules.candidates, px_, py_, current.as_ref(), rules.sides)
+            });
         let changed = {
             let now = held.read(cx);
             now.target != next || now.on_page != on_page || now.dragged.as_ref() != Some(&drag)
@@ -919,8 +905,7 @@ impl PaneLanding {
     }
 
     fn live_tab(&self, cx: &App) -> Option<TabId> {
-        let here = crate::sidebar::drag::live_drag(&self.window_key)
-            .or_else(|| strip_drag(&self.window_key))?;
+        let here = crate::sidebar::drag::page_drag(&self.window_key)?;
         Some(
             cx.active_drag_value::<TabDrag>()
                 .map_or(here, |drag| drag.dragged().clone()),
@@ -1034,10 +1019,15 @@ impl PaneLanding {
         crate::primitives::haptics::tick_for_swaps(&actions);
         if !actions.is_empty() {
             self.emit.send(Msg::Stores(actions), window, cx);
-        } else if on_page && self.tears_off && self.ctx.recent.len() > 1 && self.panes.len() <= 1 {
+        } else if on_page
+            && self.tears_off
+            && self.ctx.recent.len() > 1
+            && (self.panes.len() <= 1
+                || crate::sidebar::drag::carries_multiple(&self.window_key, tab))
+        {
             self.emit.send(
                 Msg::TearOff {
-                    tabs: vec![tab.clone()],
+                    tabs: crate::sidebar::drag::carried_tabs(&self.window_key, tab),
                     at: crate::scale::logical_point(window.mouse_position()),
                 },
                 window,
@@ -1052,7 +1042,7 @@ impl RenderOnce for PaneDropTargets {
         let held = window.use_keyed_state("pane-drop-held", cx, |_, _| HeldDrop::default());
         let now = motion_clock::now();
         if !cx.has_active_drag() {
-            clear_strip_drag(&self.window_key);
+            crate::sidebar::drag::clear_strip_drag(&self.window_key);
         }
         if !cx.has_active_drag()
             && (held.read(cx).dragged.is_some() || held.read(cx).target.is_some())

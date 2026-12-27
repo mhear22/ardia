@@ -290,11 +290,12 @@ impl TabDrag {
 
 pub struct TabDragGhost {
     drag: TabDrag,
+    count: usize,
 }
 
 impl TabDragGhost {
-    pub fn new(drag: TabDrag) -> Self {
-        TabDragGhost { drag }
+    pub fn new(drag: TabDrag, count: usize) -> Self {
+        TabDragGhost { drag, count }
     }
 }
 
@@ -337,6 +338,12 @@ impl Render for TabDragGhost {
                     .truncate()
                     .child(self.drag.title.clone()),
             )
+            .when(self.count > 1, |d| {
+                d.child(
+                    crate::primitives::controls::badge(self.count.to_string(), p)
+                        .tone(crate::primitives::controls::BadgeTone::Accent),
+                )
+            })
     }
 }
 

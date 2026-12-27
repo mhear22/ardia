@@ -4,12 +4,14 @@ mod drag_snapshot;
 mod hit_area;
 mod insets;
 mod peek;
+mod press;
 mod slots;
 mod widths;
 use drag_snapshot::DragGeometry;
 use hit_area::{chip_hit_outset, tile_hit_outset};
 use peek::disarm_peek_at_edge;
 pub use peek::*;
+use press::TabPress;
 use slots::{strip_body, tab_chip_tucked};
 #[cfg(test)]
 pub(crate) use widths::STALE_STRIP_WIDTHS_KEPT;
@@ -48,7 +50,7 @@ use crate::primitives::tokens::{opacity, space, type_size};
 use crate::sidebar::pinned_grid::click;
 use crate::sidebar::row_look;
 use crate::sidebar::strip_layout::*;
-use crate::sidebar::tab_row::{self, drag_payload, plain_press, row_id};
+use crate::sidebar::tab_row::{self, drag_payload, row_id};
 use crate::sidebar::tile_transition::{self, Surface};
 use crate::window::chrome::{Chrome, TabDrag, TabDragGhost, tab_title};
 use crate::window::layout::Rect;
@@ -627,32 +629,9 @@ fn press_handlers_in(
     let drag_window = c.window.id.clone();
     let drag_split_members = split_members.clone();
     let ghost_window_id = c.window.id.clone();
-    let defer_pick = crate::window::active_switch::picks_on_release(c, &tab.id);
-    let deferred_pick = {
-        let emit = c.emit.clone();
-        let id = tab.id.clone();
-        let pick_window = c.window.id.clone();
-        let target = crate::click_chain::tab_target(tab);
-        move |event: &gpui::ClickEvent, window: &mut gpui::Window, cx: &mut gpui::App| {
-            if let gpui::ClickEvent::Mouse(click) = event {
-                let clicks = crate::click_chain::click(&target, event, window);
-                if !plain_press(&click.down, clicks) {
-                    return;
-                }
-                note_switch_press(pick_window.as_str(), &id, click.up.position);
-                crate::sidebar::strip_counts::note_pick(&pick_window, motion_clock::now());
-            }
-            emit.send(
-                Msg::PickTab {
-                    tab: id.clone(),
-                    toggle: false,
-                    range: false,
-                },
-                window,
-                cx,
-            );
-        }
-    };
+    let press = TabPress::new(c, &tab.id);
+    let selection =
+        (press == TabPress::Selected).then(|| (c.sections.clone(), Arc::clone(c.window)));
     this.child(crate::sidebar::strip_hover::anchor_probe(
         c.window.id.as_str(),
         &tab.id,
@@ -685,7 +664,7 @@ fn press_handlers_in(
             return;
         }
         let clicks = crate::click_chain::down(&press_target, event, window);
-        if defer_pick && plain_press(event, clicks) {
+        if press.defers(event, clicks) {
             return;
         }
         let toggle = crate::keybindings::primary_held(&event.modifiers);
@@ -736,7 +715,9 @@ fn press_handlers_in(
     .when(top_app, |this| {
         this.on_click(click::pop_out_on_click(c, tab))
     })
-    .when(defer_pick, |this| this.on_click(deferred_pick))
+    .when(press != TabPress::Immediate, |this| {
+        this.on_click(press.pick(c, tab))
+    })
     .on_mouse_down(MouseButton::Right, move |event, window, cx| {
         cx.stop_propagation();
         menu.send(
@@ -747,7 +728,16 @@ fn press_handlers_in(
     })
     .when(!in_folder, |this| {
         this.on_drag(payload, move |drag, grab, window, cx| {
-            crate::content::split_view::note_strip_drag(&strip_key, &drag.tab);
+            let moving = selection
+                .as_ref()
+                .map_or_else(Vec::new, |(sections, source)| {
+                    crate::sidebar::drag::selected_in_order(
+                        &sections.ordered_tabs(),
+                        &source.chrome.selection,
+                    )
+                });
+            let count = moving.len();
+            crate::sidebar::drag::note_strip_drag(&strip_key, &drag.tab, moving);
             let drag = drag.clone();
             let pointer = crate::scale::logical_point(window.mouse_position());
             if let Some((index, cells)) = &dock {
@@ -767,7 +757,7 @@ fn press_handlers_in(
                     crate::scale::points(grab.x),
                 );
             }
-            let inner = cx.new(|_| TabDragGhost::new(drag));
+            let inner = cx.new(|_| TabDragGhost::new(drag, count));
             let window = strip_key.clone();
             let window_id = ghost_window_id.clone();
             cx.new(|_| DockGhost {

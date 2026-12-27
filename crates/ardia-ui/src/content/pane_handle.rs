@@ -283,9 +283,8 @@ pub struct PaneHandles {
 impl RenderOnce for PaneHandles {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let pane_drag = crate::content::pane_drag::current(window, cx);
-        let other_drag = cx.has_active_drag()
-            || crate::sidebar::drag::live_drag(&self.window_key).is_some()
-            || crate::content::split_view::strip_drag(&self.window_key).is_some();
+        let other_drag =
+            cx.has_active_drag() || crate::sidebar::drag::page_drag(&self.window_key).is_some();
         let hovered = self.hovered;
         let reported = hovered
             .as_ref()
