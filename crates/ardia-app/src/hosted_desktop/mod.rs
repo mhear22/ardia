@@ -340,6 +340,11 @@ fn let_go_then(
             log::error!("the app panicked while it {what}");
         }
     };
+    if let Some(app) = &app {
+        step("released its native views", &mut || {
+            app.update(ardia_ui::window::native_views::release_for_quit)
+        });
+    }
     step("detached its windows", &mut || {
         coordinator.detach_app_windows()
     });

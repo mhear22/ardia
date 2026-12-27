@@ -55,6 +55,23 @@ fn show_popup(browser: &Browser, cx: &mut TestAppContext, popup: Option<Extensio
     frames(browser, cx, 4);
 }
 
+#[gpui::test]
+fn quitting_releases_an_open_popup_and_its_page_before_the_host_detaches(cx: &mut TestAppContext) {
+    use crate::window::native_views::{NativeViews, release_for_quit};
+
+    let (browser, _) = shown_page(cx);
+    show_popup(&browser, cx, Some(popup(true)));
+    let attached = |cx: &mut TestAppContext| {
+        cx.read(|cx| {
+            [0x4100, POPUP_VIEW].map(|raw| NativeViews::owner_of(handle_of(raw), cx).is_some())
+        })
+    };
+    assert_eq!(attached(cx), [true, true]);
+    cx.update(release_for_quit);
+    assert_eq!(attached(cx), [false, false]);
+    cx.update(release_for_quit);
+}
+
 fn popup_holds_focus(browser: &Browser, cx: &mut TestAppContext) -> bool {
     browser
         .handle

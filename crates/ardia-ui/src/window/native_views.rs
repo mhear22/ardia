@@ -25,6 +25,12 @@ struct NativeOwners {
 
 impl Global for NativeOwners {}
 
+pub fn release_for_quit(cx: &mut App) {
+    if cx.has_global::<NativeOwners>() {
+        cx.remove_global::<NativeOwners>();
+    }
+}
+
 #[derive(Default)]
 pub struct NativeViews {
     slots: HashMap<(TabId, bool), usize>,
