@@ -1,0 +1,151 @@
+name: Fork desktop release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['fork-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'mhear22/ardia' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, cpu: x64}
+          - {runner: ubuntu-24.04-arm, cpu: arm64}
+          - {runner: windows-2025, cpu: x64, target: x86_64-pc-windows-msvc}
+          - {runner: windows-11-arm, cpu: arm64, target: aarch64-pc-windows-msvc}
+          - {runner: macos-26, cpu: arm64, arch: arm64}
+          - {runner: macos-26, cpu: x64, arch: x86_64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
+    env:
+      CPU: ${{ matrix.cpu }}
+      CARGO_BUILD_JOBS: '3'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read the fork version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^ARDIA_VERSION=//p' version.env | tr -d '\r')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "ARDIA_RELEASE_VERSION=$version" >> "$GITHUB_ENV"
+          mkdir installers
+      - name: Build Debian package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/ci/free-disk.sh
+          sudo apt-get update
+          sudo apt-get install -y libxcb1-dev libx11-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libfontconfig-dev libfreetype-dev libasound2-dev libssl-dev pkg-config lld mold zstd
+          scripts/linux/release.sh "$ARDIA_RELEASE_VERSION" --cpu "$CPU" --out "$RUNNER_TEMP/linux" \
+            --ci-lane deb --external-flatpak --skip-smoke
+          deb="$RUNNER_TEMP/linux/Ardia-$ARDIA_RELEASE_VERSION-linux-$CPU.deb"
+          dpkg-deb --info "$deb"
+          cp "$deb" installers/
+      - name: Prepare Windows content blocker
+        if: runner.os == 'Windows'
+        id: ubo
+        uses: ./.github/actions/ubo
+        with:
+          out_dir: ${{ runner.temp }}/blocker
+      - name: Fetch pinned Windows engine
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/windows/fetch-engine.ps1 -Cpu $env:CPU -Out "$env:RUNNER_TEMP/engine"
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+          UBO_DIR: ${{ steps.ubo.outputs.ext_dir }}
+        run: |
+          $tmp = $env:RUNNER_TEMP
+          $version = $env:ARDIA_RELEASE_VERSION
+          cargo build --locked --release -p ardia-app-host --target $env:TARGET
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          scripts/windows/update-verify.ps1 -Cpu $env:CPU -Out "$tmp/verify"
+          scripts/windows/assemble-gpui.ps1 -Engine "$tmp/engine" -AppDll "target/$env:TARGET/release/ardia_app_host.dll" `
+            -UpdateVerify "$tmp/verify/ardia-update-verify.exe" -UboDir $env:UBO_DIR -Out "$tmp/app" `
+            -Shippable -Version $version -Build $env:GITHUB_RUN_NUMBER
+          scripts/windows/dependency-check.ps1 -App "$tmp/app"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          scripts/windows/make-installer.ps1 -Source "$tmp/app" -Out "$tmp/setup" -Cpu $env:CPU -Version $version
+          Move-Item "$tmp/setup/Ardia-Setup-$env:CPU.exe" "installers/Ardia-$version-windows-$env:CPU-setup.exe"
+      - name: Build ad hoc signed macOS disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/dmg"
+          mkdir -p "$out"
+          scripts/build-gpui-macos.sh --release --brand release --arch "$ARCH" --out "$out" --runtime-shaders
+          app="$out/Ardia.app"
+          plutil -replace CFBundleShortVersionString -string "$ARDIA_RELEASE_VERSION" "$app/Contents/Info.plist"
+          plutil -replace CFBundleVersion -string "$GITHUB_RUN_NUMBER" "$app/Contents/Info.plist"
+          codesign --force --sign - --entitlements crates/ardia-app/resources/Ardia.entitlements "$app"
+          codesign --verify --deep --strict "$app"
+          ln -s /Applications "$out/Applications"
+          hdiutil create -volname Ardia -srcfolder "$out" -format UDZO "installers/Ardia-$ARDIA_RELEASE_VERSION-macos-$CPU.dmg"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: installer-${{ runner.os }}-${{ matrix.cpu }}
+          path: installers/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: installers
+      - name: Publish complete fork release
+        working-directory: installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          files=(Ardia-*-linux-x64.deb)
+          version=${files[0]#Ardia-}
+          version=${version%-linux-x64.deb}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          assets=(Ardia-"$version"-{linux-{x64,arm64}.deb,windows-{x64,arm64}-setup.exe,macos-{x64,arm64}.dmg})
+          for asset in "${assets[@]}"; do test -s "$asset"; done
+          sha256sum "${assets[@]}" > SHA256SUMS
+          tag="fork-v$version-$GITHUB_RUN_NUMBER"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "Ardia $version · fork build $GITHUB_RUN_NUMBER" \
+            --notes "Unofficial build from $GITHUB_REPOSITORY at $GITHUB_SHA. Windows and Linux packages are unsigned. macOS apps are signed ad hoc and are not notarized." \
+            "${assets[@]}" SHA256SUMS
