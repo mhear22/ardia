@@ -672,6 +672,29 @@
   "synced": true
  },
  {
+  "key": "tabHold",
+  "schema": {
+   "type": "string",
+   "enum": [
+    "group",
+    "split",
+    "off"
+   ]
+  },
+  "default": "group",
+  "writable": true,
+  "synced": true
+ },
+ {
+  "key": "pageEdgeSplits",
+  "schema": {
+   "type": "boolean"
+  },
+  "default": true,
+  "writable": true,
+  "synced": true
+ },
+ {
   "key": "unreadHiddenSites",
   "schema": {
    "type": "array",

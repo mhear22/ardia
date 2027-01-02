@@ -54,6 +54,8 @@ pub const CONFIG_SETTING_KEYS: &[&str] = &[
     "showFullUrlInTabHoverMenu",
     "closedTopAppTiles",
     "topAppFolders",
+    "tabHold",
+    "pageEdgeSplits",
     "unreadHiddenSites",
     "neverTranslateSites",
     "developerModeSites",

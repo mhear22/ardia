@@ -83,6 +83,8 @@ pub const DESCRIBED: &[(&str, &str)] = &[
     ("showFullUrlInTabHoverMenu", "must be true or false"),
     ("closedTopAppTiles", "must be true or false"),
     ("topAppFolders", "must be true or false"),
+    ("tabHold", "must be group, split or off"),
+    ("pageEdgeSplits", "must be true or false"),
     ("unreadHiddenSites", "must be a list of strings"),
     ("neverTranslateSites", "must be an object"),
     ("developerModeSites", "must be an object"),

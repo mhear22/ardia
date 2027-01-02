@@ -66,6 +66,8 @@
   "showFullUrlInTabHoverMenu": false,
   "closedTopAppTiles": true,
   "topAppFolders": true,
+  "tabHold": "group",
+  "pageEdgeSplits": true,
   "unreadHiddenSites": [],
   "neverTranslateSites": {},
   "developerModeSites": {},

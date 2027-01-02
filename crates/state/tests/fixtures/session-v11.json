@@ -791,6 +791,7 @@
   "openLinksInApps": true,
   "openLinksInLittleArdia": true,
   "optShiftClickOpensInGroup": true,
+  "pageEdgeSplits": true,
   "pageEngine": "chromium",
   "pageFrame": 4,
   "pageFrameZeroInFullScreen": false,

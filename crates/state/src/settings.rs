@@ -31,7 +31,7 @@ string_enum!(NewTabLinksOpenIn { Tab = "tab", Peek = "peek", LittleArdia = "litt
 string_enum!(SwitchToExistingTab { Off = "off", SameWindow = "sameWindow", Everywhere = "everywhere" } default Off);
 string_enum!(PeekButtons { Top = "top", Left = "left", Right = "right" } default Top);
 string_enum!(SplitLinkModifier { AltShift = "altShift", Alt = "alt" } default AltShift);
-string_enum!(TabHold { Group = "group", Split = "split" } default Group);
+string_enum!(TabHold { Group = "group", Split = "split", Off = "off" } default Group);
 string_enum!(SelectedTabGlowSetting { Full = "full", Soft = "soft", Off = "off" } default Full);
 string_enum!(SidebarTextContrast { Auto = "auto", Standard = "standard", High = "high" } default Auto);
 string_enum!(SelectedTopApp { Ring = "ring", Fill = "fill", Outline = "outline" } default Ring);
@@ -418,6 +418,7 @@ settings! {
     closed_top_app_tiles: "closedTopAppTiles" => bool = true, any, true;
     top_app_folders: "topAppFolders" => bool = true, any, true;
     tab_hold: "tabHold" => TabHold = TabHold::Group, any, true;
+    page_edge_splits: "pageEdgeSplits" => bool = true, any, true;
     unread_hidden_sites: "unreadHiddenSites" => Vec<String> = Vec::new(), any, true;
     never_translate_sites: "neverTranslateSites" => IndexMap<String, Vec<String>> = IndexMap::new(), any, false;
     developer_mode_sites: "developerModeSites" => IndexMap<String, bool> = IndexMap::new(), any, true;
@@ -847,7 +848,7 @@ mod tests {
         keys.dedup();
         assert_eq!(keys.len(), SETTINGS.len());
         assert_eq!(Settings::from_value(Some(&Value::Object(fields))), defaults);
-        assert_eq!(SETTINGS.len(), 166);
+        assert_eq!(SETTINGS.len(), 167);
         assert_eq!(SETTINGS.iter().filter(|s| !s.config_file).count(), 19);
     }
 

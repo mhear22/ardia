@@ -1570,7 +1570,7 @@ pub fn retarget(window: &str, win: &mut Window, cx: &mut App) -> bool {
                 && ((lone_top_app && home_page)
                     || source.as_ref().is_some_and(|f| f.splits)
                     || (s.subject.pane().is_some() && home_page));
-            let split_ready = s.moving.len() < 2 && !drags_split(s);
+            let split_ready = s.tab_hold != TabHold::Off && s.moving.len() < 2 && !drags_split(s);
             let splits = holds && (s.tab_hold == TabHold::Group || split_ready);
             let two_stage = s.tab_hold == TabHold::Group && split_ready;
             let moving = s.moving.clone();

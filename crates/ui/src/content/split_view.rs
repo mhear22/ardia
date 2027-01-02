@@ -647,6 +647,7 @@ impl DropRules {
 pub struct DropContext {
     pub droppable: HashSet<TabId>,
     pub recent: Vec<TabId>,
+    pub edge_splits: bool,
 }
 
 impl DropContext {
@@ -662,6 +663,7 @@ impl DropContext {
         DropContext {
             droppable: recent.iter().cloned().collect(),
             recent,
+            edge_splits: state.settings.page_edge_splits,
         }
     }
 
@@ -706,12 +708,17 @@ pub fn drop_rules(
     if !ctx.droppable.contains(dragged) {
         return None;
     }
+    let edges: &'static [PaneDropSide] = if ctx.edge_splits {
+        &PaneDropSide::EDGES
+    } else {
+        &[]
+    };
     if let [(alone, rect)] = panes
         && alone == dragged
     {
         let fallback = ctx.fallback_for(dragged)?;
         return Some(DropRules {
-            sides: &PaneDropSide::EDGES,
+            sides: edges,
             candidates: vec![(fallback.clone(), *rect)],
         });
     }
@@ -725,9 +732,9 @@ pub fn drop_rules(
         .collect();
     let sides: &'static [PaneDropSide] = match (own_pane, split, full) {
         (true, ..) => &PaneDropSide::ALL,
-        (false, true, true) => &PaneDropSide::REPLACE,
-        (false, true, false) => &PaneDropSide::EDGES_OR_REPLACE,
-        (false, false, _) => &PaneDropSide::EDGES,
+        (false, true, false) if ctx.edge_splits => &PaneDropSide::EDGES_OR_REPLACE,
+        (false, true, _) => &PaneDropSide::REPLACE,
+        (false, false, _) => edges,
     };
     (!candidates.is_empty()).then_some(DropRules { sides, candidates })
 }
@@ -2078,15 +2085,30 @@ mod tests {
                 .into_iter()
                 .collect(),
             recent: vec![TabId::new("a"), TabId::new("c"), TabId::new("b")],
+            edge_splits: true,
         };
         let page = Rect::new(0.0, 0.0, 1000.0, 600.0);
         let rules = drop_rules(&ctx, &[(TabId::new("a"), page)], &TabId::new("a"))
             .expect("a fallback pane");
         assert_eq!(rules.candidates, vec![(TabId::new("c"), page)]);
         assert!(!rules.sides.contains(&PaneDropSide::Center));
+        let off = DropContext {
+            edge_splits: false,
+            ..ctx
+        };
+        let sides = |panes: &[&str], dragged: &str| {
+            let panes: Vec<_> = panes.iter().map(|id| (TabId::new(*id), page)).collect();
+            drop_rules(&off, &panes, &TabId::new(dragged))
+                .expect("still on the page")
+                .sides
+        };
+        assert!(sides(&["a"], "a").is_empty() && sides(&["a"], "b").is_empty());
+        assert_eq!(sides(&["a", "b"], "c"), PaneDropSide::REPLACE);
+        assert_eq!(sides(&["a", "b"], "a"), PaneDropSide::ALL);
         let alone = DropContext {
             droppable: [TabId::new("a")].into_iter().collect(),
             recent: vec![TabId::new("a")],
+            edge_splits: true,
         };
         assert!(drop_rules(&alone, &[(TabId::new("a"), page)], &TabId::new("a")).is_none());
     }

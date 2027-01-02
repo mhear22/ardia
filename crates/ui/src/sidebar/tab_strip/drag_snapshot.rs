@@ -58,7 +58,7 @@ impl DragGeometry {
         StripSnapshot {
             origin_x: self.origin_x,
             strip_bottom: self.strip_bottom,
-            hold_groups: state.settings.tab_hold == state::settings::TabHold::Group,
+            hold: state.settings.tab_hold,
             reduced_motion: self.reduced_motion,
             default_width: self.default_width,
             slots: strip_slots,

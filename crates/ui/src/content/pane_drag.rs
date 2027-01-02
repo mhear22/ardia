@@ -477,6 +477,7 @@ mod tests {
         let ctx = DropContext {
             droppable: [TabId::new("a"), TabId::new("b")].into_iter().collect(),
             recent: vec![TabId::new("a"), TabId::new("b")],
+            edge_splits: true,
         };
         assert_eq!(
             landing(&ctx, &panes, page, &drag([1190.0, 300.0], false)),

@@ -350,6 +350,28 @@ fn holding_tabs_groups_or_reorders_and_handles_active_and_pinned_rows(cx: &mut T
 }
 
 #[gpui::test]
+fn holding_makes_neither_a_group_nor_a_split_when_off(cx: &mut TestAppContext) {
+    let _clock = SteppedClock::start();
+    for (from, onto) in [(3, 1), (0, 2)] {
+        let (mut h, t) = Hold::open(cx, 4);
+        h.b.hold_makes(h.cx, "off");
+        let (start, target) = (h.row(&t[from]).center(), h.row(&t[onto]).center());
+        let mut d = h.drag();
+        d.lift(start, down(if from > onto { -12. } else { 12. }));
+        d.rest(target);
+        assert!(d.0.debug_bounds("group-drop-ring").is_none());
+        assert!(!h.groups() && !h.splits(), "{:?}", h.spot());
+        d.hold_split(target);
+        assert!(!h.groups() && !h.splits(), "{:?}", h.spot());
+        d.drop_at(target);
+        let state = h.state();
+        assert!(state.splits.is_empty());
+        assert!(t.iter().all(|tab| state.group_of(tab.as_str()).is_none()));
+        assert_ne!(h.order(), t, "the held tab still reorders");
+    }
+}
+
+#[gpui::test]
 fn holding_with_splits_groups_whole_splits_or_opens_a_split(cx: &mut TestAppContext) {
     let _clock = SteppedClock::start();
     let (mut h, t) = Hold::open(cx, 4);

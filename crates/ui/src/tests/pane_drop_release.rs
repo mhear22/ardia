@@ -59,6 +59,36 @@ fn a_tab_released_on_the_page_before_its_first_drag_frame_still_splits(cx: &mut 
 }
 
 #[gpui::test]
+fn a_tab_released_at_the_page_edge_opens_a_window_when_edge_splits_are_off(
+    cx: &mut TestAppContext,
+) {
+    for own_page in [false, true] {
+        let browser = Browser::open(cx);
+        let first = browser.active();
+        let other = browser.new_tab(cx, "https://other.test/");
+        let shown = if own_page { &other } else { &first };
+        browser.act(cx, state::Action::ActivateTab { tab: shown.clone() });
+        browser.act(
+            cx,
+            state::Action::UpdateSettings {
+                patch: state::settings::SettingsPatch::new().set("pageEdgeSplits", false),
+                from_sync: false,
+            },
+        );
+        browser.redraw(cx);
+        let windows = browser.state().windows.len();
+        let page = browser.drawn(cx, "page");
+        let edge = point(page.origin.x + px(24.), page.center().y);
+        drag_row_and_release_unframed(&browser, cx, &other, edge, edge);
+        let state = browser.state();
+        assert!(state.splits.is_empty(), "own page: {own_page}");
+        assert_eq!(state.windows.len(), windows + 1, "own page: {own_page}");
+        let moved = state.tab(other.as_str()).expect("the tab stays open");
+        assert_ne!(moved.window_id, browser.window, "own page: {own_page}");
+    }
+}
+
+#[gpui::test]
 fn a_tab_dropped_before_the_first_drag_frame_lands_where_it_is_released(cx: &mut TestAppContext) {
     let browser = Browser::open(cx);
     let first = browser.active();
